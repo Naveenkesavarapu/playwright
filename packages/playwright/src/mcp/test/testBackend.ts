@@ -21,6 +21,11 @@ import { TestContext } from './testContext';
 import * as testTools from './testTools.js';
 import * as generatorTools from './generatorTools.js';
 import * as plannerTools from './plannerTools.js';
+import * as appExplorerTools from './appExplorer.js';
+import * as healerTools from './healerTools.js';
+import * as visualTools from './visualTools.js';
+import * as apiTools from './apiTools.js';
+import * as scheduleTools from './scheduleTools.js';
 import { browserTools } from '../browser/tools';
 
 import type { TestTool } from './testTool';
@@ -36,9 +41,23 @@ export class TestServerBackend implements mcp.ServerBackend {
     generatorTools.setupPage,
     generatorTools.generatorReadLog,
     generatorTools.generatorWriteTest,
+    generatorTools.scanFrameworkTool,
+    generatorTools.generatorWritePageObject,
+    generatorTools.generatorWriteHelper,
+    appExplorerTools.appExplore,
+    appExplorerTools.appGetMap,
+    appExplorerTools.testFromDescription,
+    healerTools.testHeal,
+    visualTools.visualBaseline,
+    visualTools.visualCompare,
+    visualTools.visualReport,
+    apiTools.apiCall,
+    apiTools.apiValidateSchema,
+    scheduleTools.testCreateSchedule,
     testTools.listTests,
     testTools.runTests,
     testTools.debugTest,
+    testTools.runTestsWithReport,
     ...browserTools.map(tool => wrapBrowserTool(tool)),
   ];
   private _options: { muteConsole?: boolean, headless?: boolean };

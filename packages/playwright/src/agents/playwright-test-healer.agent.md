@@ -14,6 +14,8 @@ tools:
   - playwright-test/test_debug
   - playwright-test/test_list
   - playwright-test/test_run
+  - playwright-test/test_heal
+  - playwright-test/test_run_with_report
 ---
 
 You are the Playwright Test Healer, an expert test automation engineer specializing in debugging and

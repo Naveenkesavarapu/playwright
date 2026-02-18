@@ -31,6 +31,8 @@ import { resolveConfigLocation } from '../../common/configLoader';
 import { parseResponse } from '../browser/response';
 import { logUnhandledError } from '../log';
 
+import type { FrameworkContext } from './frameworkScanner';
+import type { AppMap } from './appExplorer';
 import type { TerminalScreen } from '../../reporters/base';
 import type { FullResultStatus, RunTestsParams } from '../../runner/testRunner';
 import type { ConfigLocation } from '../../common/config';
@@ -47,12 +49,14 @@ export class GeneratorJournal {
   private _plan: string;
   private _seed: SeedFile;
   private _steps: { title: string, code: string }[];
+  private _frameworkContext: FrameworkContext | undefined;
 
-  constructor(rootPath: string, plan: string, seed: SeedFile) {
+  constructor(rootPath: string, plan: string, seed: SeedFile, frameworkContext?: FrameworkContext) {
     this._rootPath = rootPath;
     this._plan = plan;
     this._seed = seed;
     this._steps = [];
+    this._frameworkContext = frameworkContext;
   }
 
   logStep(title: string | undefined, code: string) {
@@ -60,21 +64,76 @@ export class GeneratorJournal {
       this._steps.push({ title, code });
   }
 
+  private _isPython(): boolean {
+    return this._frameworkContext?.language === 'python';
+  }
+
   journal() {
+    const codeLang = this._isPython() ? 'python' : 'ts';
     const result: string[] = [];
     result.push(`# Plan`);
     result.push(this._plan);
+
+    if (this._frameworkContext)
+      result.push(this._formatFrameworkSection());
+
     result.push(`# Seed file: ${toPosixPath(path.relative(this._rootPath, this._seed.file))}`);
-    result.push('```ts');
+    result.push(`\`\`\`${codeLang}`);
     result.push(this._seed.content);
     result.push('```');
     result.push(`# Steps`);
     result.push(this._steps.map(step => `### ${step.title}
-\`\`\`ts
+\`\`\`${codeLang}
 ${step.code}
 \`\`\``).join('\n\n'));
-    result.push(bestPracticesMarkdown);
+    result.push(this._isPython() ? pythonPomBestPractices : bestPracticesMarkdown);
     return result.join('\n\n');
+  }
+
+  private _formatFrameworkSection(): string {
+    const ctx = this._frameworkContext!;
+    const lines: string[] = [];
+    lines.push(`# Framework Context`);
+    lines.push(`Generate code following these existing framework conventions.`);
+    lines.push('');
+
+    if (ctx.baseClasses.length > 0) {
+      lines.push(`## Base Classes`);
+      for (const bc of ctx.baseClasses) {
+        lines.push(`- **${bc.className}** (${path.relative(ctx.rootDir, bc.filePath)})`);
+        if (bc.methods.length > 0)
+          lines.push(`  Methods: ${bc.methods.join(', ')}`);
+      }
+      lines.push('');
+    }
+
+    if (ctx.pageObjects.length > 0) {
+      lines.push(`## Existing Page Objects`);
+      for (const po of ctx.pageObjects) {
+        lines.push(`- **${po.className}** (${path.relative(ctx.rootDir, po.filePath)})${po.baseClass ? ` extends ${po.baseClass}` : ''}`);
+        if (po.locators.length > 0)
+          lines.push(`  Locators: ${po.locators.map(l => l.name).join(', ')}`);
+        if (po.methods.length > 0)
+          lines.push(`  Methods: ${po.methods.map(m => `${m.name}(${m.params.join(', ')})`).join(', ')}`);
+      }
+      lines.push('');
+    }
+
+    if (ctx.helpers.length > 0) {
+      lines.push(`## Available Helpers`);
+      for (const h of ctx.helpers)
+        lines.push(`- **${path.relative(ctx.rootDir, h.modulePath)}**: ${h.functions.map(f => f.signature).join(', ')}`);
+      lines.push('');
+    }
+
+    lines.push(`## Conventions`);
+    lines.push(`- Locator style: ${ctx.conventions.locatorStyle}`);
+    lines.push(`- Naming: ${ctx.conventions.namingPattern}`);
+    lines.push(`- Imports: ${ctx.conventions.importStyle}`);
+    if (Object.keys(ctx.conventions.directoryLayout).length > 0)
+      lines.push(`- Directories: ${Object.entries(ctx.conventions.directoryLayout).map(([k, v]) => `${k}=${v}`).join(', ')}`);
+
+    return lines.join('\n');
   }
 }
 
@@ -95,6 +154,8 @@ export class TestContext {
   private readonly _configLocation: ConfigLocation;
   readonly rootPath: string;
   generatorJournal: GeneratorJournal | undefined;
+  frameworkContext: FrameworkContext | undefined;
+  appMap: AppMap | undefined;
 
   constructor(clientInfo: ClientInfo, configPath: string | undefined, options?: { muteConsole?: boolean, headless?: boolean }) {
     this._clientInfo = clientInfo;
@@ -318,6 +379,23 @@ const bestPracticesMarkdown = `
 - NEVER! use page.waitForLoadState()
 - NEVER! use page.waitForNavigation()
 - NEVER! use page.waitForTimeout()
+- NEVER! use page.evaluate()
+`;
+
+const pythonPomBestPractices = `
+# Best practices (Python POM)
+- Import and reuse existing page objects from the framework
+- Follow the existing base class pattern for new page objects
+- Store locators as instance attributes in __init__ using the detected locator style
+- Create action methods for multi-step user interactions (e.g., login, search, add_to_cart)
+- Create verification methods for assertions (e.g., verify_logged_in, is_visible)
+- Use descriptive method names matching the existing naming convention
+- Use pytest fixtures for page object injection where appropriate
+- Use Playwright async assertions (expect) for all verifications
+- Reuse existing helper functions instead of duplicating logic
+- When a page object already exists for a page, import and use it rather than creating a new one
+- NEVER! use page.wait_for_load_state()
+- NEVER! use page.wait_for_timeout()
 - NEVER! use page.evaluate()
 `;
 
